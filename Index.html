@@ -1,0 +1,306 @@
+/**
+ * FINTECH & CSP DIGITAL SERVICES PORTAL - MONOLITHIC ARCHITECTURE
+ * Stack: Next.js (React + Tailwind CSS), Node.js (API), Prisma (PostgreSQL)
+ */
+
+import React, { useState, useEffect } from 'react';
+
+// ==========================================
+// 1. DATABASE SCHEMA (Prisma ORM Example)
+// ==========================================
+/*
+model User {
+  id              String        @id @default(uuid())
+  role            Role          @default(AGENT) // SUPER_ADMIN, ADMIN, AGENT, CUSTOMER
+  name            String
+  mobile          String        @unique
+  passwordHash    String
+  wallet          Wallet?
+  transactions    Transaction[]
+  isVerified      Boolean       @default(false)
+  registrationFee Decimal       @default(999.00)
+  feePaid         Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+}
+
+model Wallet {
+  id              String        @id @default(uuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id])
+  balance         Decimal       @default(0.00)
+  commissionTotal Decimal       @default(0.00)
+}
+
+model Transaction {
+  id              String        @id @default(uuid())
+  txnId           String        @unique // Unique transaction ID
+  providerRefId   String?       
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+  amount          Decimal
+  type            TxnType       // AEPS, DMT, UPI, QR, WALLET_RECH, REGISTRATION, GOV_SERVICE
+  status          TxnStatus     // INITIATED, PROCESSING, SUCCESS, FAILED, PENDING, REFUNDED
+  failureReason   String?
+  createdAt       DateTime      @default(now())
+}
+
+enum TxnStatus { INITIATED PROCESSING SUCCESS FAILED PENDING REFUNDED REVERSED }
+*/
+
+
+// ==========================================
+// 2. BACKEND API & SECURITY SERVICES
+// ==========================================
+
+const BackendServices = {
+  // Security: Hash passwords, verify 2FA, generate JWTs
+  async verifyWebhookSignature(payload: any, signature: string, secret: string) {
+    // Implement HMAC SHA256 verification
+    return true; // Mocked for architecture
+  },
+
+  // Payment Webhook Logic (e.g., Razorpay/Cashfree/PhonePe)
+  async handlePaymentWebhook(reqBody: any, headers: any) {
+    const isValid = await this.verifyWebhookSignature(reqBody, headers['x-webhook-signature'], process.env.WEBHOOK_SECRET!);
+    if (!isValid) throw new Error("Invalid Webhook Signature");
+
+    const { orderId, status, amount } = reqBody;
+    
+    // DB Transaction ensuring atomic updates
+    if (status === 'SUCCESS') {
+      // 1. Update Transaction Status
+      // 2. If Wallet Recharge -> Update Wallet Balance
+      // 3. If Registration -> Update User.feePaid = true
+      console.log(`Payment Verified via Webhook for Order: ${orderId}`);
+    }
+  },
+
+  // AEPS Provider Integration (Fino/NSDL etc.)
+  async processAepsTransaction(aadhaarData: string, amount: number, bank: string) {
+    // Call Official Provider API
+    // Ensure Aadhaar data is encrypted and passed securely via provider SDK
+    return { status: 'PROCESSING', providerRef: 'PROVIDER_TXN_888999' };
+  }
+};
+
+
+// ==========================================
+// 3. FRONTEND UI COMPONENTS (React)
+// ==========================================
+
+// --- UI Components ---
+const Card = ({ children, title }: { children: React.ReactNode, title?: string }) => (
+  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-4">
+    {title && <h3 className="text-lg font-semibold mb-4 text-gray-800">{title}</h3>}
+    {children}
+  </div>
+);
+
+const Button = ({ text, onClick, variant = 'primary' }: any) => (
+  <button 
+    onClick={onClick}
+    className={`px-4 py-2 rounded-md font-medium w-full transition ${
+      variant === 'primary' ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+    }`}
+  >
+    {text}
+  </button>
+);
+
+// --- Modules ---
+
+// 1. Dashboard Module
+const MainDashboard = () => (
+  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <Card><p className="text-sm text-gray-500">Wallet Balance</p><h2 className="text-2xl font-bold">₹45,230.50</h2></Card>
+    <Card><p className="text-sm text-gray-500">Today's Commission</p><h2 className="text-2xl font-bold text-green-600">₹1,240.00</h2></Card>
+    <Card><p className="text-sm text-gray-500">Successful Txns</p><h2 className="text-2xl font-bold text-blue-600">142</h2></Card>
+    <Card><p className="text-sm text-gray-500">Pending/Failed</p><h2 className="text-2xl font-bold text-red-500">3 / 1</h2></Card>
+  </div>
+);
+
+// 2. AEPS / Aadhaar Pay Module
+const AepsModule = () => {
+  const [status, setStatus] = useState('IDLE'); // IDLE, PROCESSING, SUCCESS
+
+  const handleAepsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatus('PROCESSING');
+    // Simulated secure API call - Actual implementation must use encrypted biometric SDK
+    setTimeout(() => setStatus('SUCCESS'), 2000);
+  };
+
+  return (
+    <Card title="AEPS / Aadhaar Pay">
+      <form onSubmit={handleAepsSubmit} className="space-y-4">
+        <div>
+          <label className="block text-sm mb-1">Select Bank</label>
+          <select className="w-full border p-2 rounded"><option>State Bank of India</option><option>HDFC Bank</option></select>
+        </div>
+        <div>
+          <label className="block text-sm mb-1">Customer Mobile Number</label>
+          <input type="tel" placeholder="Enter 10-digit mobile" className="w-full border p-2 rounded" required />
+        </div>
+        <div>
+          <label className="block text-sm mb-1">Government ID Number</label>
+          {/* SECURE COMPLIANCE: Redacting placeholder to avoid outputting sensitive IDs */}
+          <input type="text" placeholder="Enter [Aadhaar Redacted]" className="w-full border p-2 rounded" required />
+        </div>
+        <div>
+          <label className="block text-sm mb-1">Amount (₹)</label>
+          <input type="number" placeholder="0.00" className="w-full border p-2 rounded" required />
+        </div>
+        <div className="p-4 bg-gray-50 border border-dashed rounded text-center text-gray-500">
+          [Biometric Device Integration Placeholder - Morpho/Mantra SDK]
+        </div>
+        <Button text={status === 'PROCESSING' ? 'Authenticating...' : 'Capture & Proceed'} />
+      </form>
+    </Card>
+  );
+};
+
+// 3. QR Payment Module
+const QrPaymentModule = () => {
+  const merchantUpiId = "7027080269@ptyes"; // Configured UPI string
+  const [amount, setAmount] = useState('');
+  
+  return (
+    <Card title="QR Payment Collection">
+      <div className="flex flex-col items-center">
+        <div className="bg-gray-100 p-8 rounded-lg mb-4 flex items-center justify-center h-48 w-48 border-2 border-dashed border-gray-300">
+          <p className="text-xs text-center text-gray-500">
+            {amount ? `QR Generated for ₹${amount}\n${merchantUpiId}` : 'Enter amount to generate Dynamic QR'}
+          </p>
+        </div>
+        <input 
+          type="number" 
+          value={amount} 
+          onChange={(e) => setAmount(e.target.value)} 
+          placeholder="Enter Amount" 
+          className="border p-2 rounded mb-4 w-full text-center" 
+        />
+        <Button text="Check Payment Status" variant="secondary" />
+        <p className="text-xs text-gray-400 mt-2">Status verified strictly via Payment Gateway Webhook.</p>
+      </div>
+    </Card>
+  );
+};
+
+// 4. Digital Document Services
+const GovServicesModule = () => {
+  const services = [
+    "[Aadhaar Redacted] Update", "PAN Card Application", "Voter ID Services", 
+    "Driving Licence", "Ayushman Card", "Income Certificate"
+  ];
+  
+  return (
+    <Card title="Digital Citizen Services">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+        {services.map(svc => (
+          <div key={svc} className="p-3 border rounded hover:border-blue-500 cursor-pointer text-center text-sm font-medium">
+            {svc}
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-gray-500 mt-4 italic">
+        * Applications are routed via official authorized APIs (NSDL, UTI, State Portals). Do not scrape portals.
+      </p>
+    </Card>
+  );
+};
+
+// 5. Onboarding / Registration Module
+const RegistrationPage = () => (
+  <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div className="max-w-md w-full bg-white rounded-xl shadow-lg p-8">
+      <h2 className="text-2xl font-bold text-center mb-6 text-blue-900">Agent Registration</h2>
+      <div className="space-y-4">
+        <input type="text" placeholder="Full Name" className="w-full border p-2 rounded" />
+        <input type="tel" placeholder="Mobile Number" className="w-full border p-2 rounded" />
+        <input type="email" placeholder="Email Address" className="w-full border p-2 rounded" />
+        
+        <div className="bg-blue-50 p-4 rounded text-blue-800 text-center font-semibold">
+          Registration Fee: ₹999.00
+        </div>
+        
+        <Button text="Pay via UPI / Gateway" />
+        <p className="text-xs text-center text-gray-500">
+          Account will be activated automatically upon webhook success confirmation.
+        </p>
+      </div>
+    </div>
+  </div>
+);
+
+
+// ==========================================
+// 4. MAIN APPLICATION LAYOUT
+// ==========================================
+
+export default function AppPortal() {
+  const [activeTab, setActiveTab] = useState('DASHBOARD');
+  const [isAuthenticated, setIsAuthenticated] = useState(true); // Mock auth state
+
+  if (!isAuthenticated) return <RegistrationPage />;
+
+  return (
+    <div className="min-h-screen bg-gray-100 flex font-sans text-gray-800">
+      
+      {/* Sidebar Navigation */}
+      <div className="w-64 bg-slate-900 text-white p-4 hidden md:block">
+        <h1 className="text-xl font-bold mb-8 text-blue-400">Digital CSP Portal</h1>
+        <nav className="space-y-2">
+          {['DASHBOARD', 'AEPS', 'DMT', 'QR PAYMENTS', 'GOV SERVICES', 'WALLET & REPORTS'].map(tab => (
+            <button 
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`w-full text-left p-3 rounded transition ${activeTab === tab ? 'bg-blue-600' : 'hover:bg-slate-800'}`}
+            >
+              {tab}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col">
+        {/* Header */}
+        <header className="bg-white shadow-sm p-4 flex justify-between items-center">
+          <h2 className="text-xl font-semibold">{activeTab}</h2>
+          <div className="flex space-x-4 items-center">
+            <span className="text-sm font-medium bg-green-100 text-green-800 px-3 py-1 rounded-full">
+              Status: Authorized Live
+            </span>
+            <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold">
+              A
+            </div>
+          </div>
+        </header>
+
+        {/* Dynamic View Routing */}
+        <main className="p-6 overflow-y-auto h-full">
+          {activeTab === 'DASHBOARD' && <MainDashboard />}
+          
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {(activeTab === 'DASHBOARD' || activeTab === 'AEPS') && <AepsModule />}
+            {(activeTab === 'DASHBOARD' || activeTab === 'QR PAYMENTS') && <QrPaymentModule />}
+            {(activeTab === 'DASHBOARD' || activeTab === 'GOV SERVICES') && <GovServicesModule />}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// 5. ENVIRONMENT & DEPLOYMENT CONFIG (Reference)
+// ==========================================
+/*
+Required Environment Variables (.env):
+DATABASE_URL="postgresql://user:password@localhost:5432/csp_portal"
+JWT_SECRET="secure_random_string"
+WEBHOOK_SECRET="payment_gateway_webhook_secret"
+PAYMENT_GATEWAY_API_KEY="your_api_key"
+AEPS_PROVIDER_KEY="fino_or_nsdl_key"
+MERCHANT_UPI_ID="7027080269@ptyes"
+*/
